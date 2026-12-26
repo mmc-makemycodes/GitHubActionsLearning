@@ -9,7 +9,9 @@ on:
   workflow_dispatch:
 
 jobs:
+
   build:
+    name: Build ASP.NET Core API
     runs-on: ubuntu-latest
 
     steps:
@@ -27,8 +29,41 @@ jobs:
       - name: Build API
         run: dotnet build GitHubActionsLearning.csproj --configuration Release --no-restore
 
+
+  test:
+    name: Run Unit Tests
+    needs: build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
       - name: Restore Test Packages
         run: dotnet restore tests/tests/EmployeeAPI.Tests/EmployeeAPI.Tests.csproj
 
       - name: Run Unit Tests
-        run: dotnet test tests/tests/EmployeeAPI.Tests/EmployeeAPI.Tests.csproj --configuration Release --no-restore
+        run: dotnet test tests/tests/EmployeeAPI.Tests/EmployeeAPI.Tests.csproj --configuration Release
+
+
+  publish:
+    name: Publish API
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish Application
+        run: dotnet publish GitHubActionsLearning.csproj --configuration Release -o ./publish
