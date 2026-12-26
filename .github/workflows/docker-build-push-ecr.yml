@@ -1,5 +1,5 @@
 
-name: Build and Push Docker Image to AWS ECR
+name: Build and Push Docker Image to AWS ECR and Deploy to ECS
 
 on:
   push:
@@ -13,8 +13,8 @@ permissions:
   contents: read
 
 jobs:
-  build-and-push:
-    name: Build and Push to ECR
+  build-and-deploy:
+    name: Build, Push and Deploy to ECS
     runs-on: ubuntu-latest
 
     steps:
@@ -22,6 +22,7 @@ jobs:
       - name: Checkout Source Code
         uses: actions/checkout@v4
 
+      # Step 2: Diagnose GitHub OIDC
       - name: Diagnose GitHub OIDC
         uses: actions/github-script@v7
         with:
@@ -36,26 +37,26 @@ jobs:
             core.info(`OIDC Subject: ${payload.sub}`);
             core.info(`GitHub Ref: ${context.ref}`);
             core.info(`GitHub Repository: ${context.repo.owner}/${context.repo.repo}`);
-      # Step 2: Configure AWS authentication using OIDC
+
+      # Step 3: Configure AWS authentication using OIDC
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
-          role-session-name: GitHubActionsECRPush
+          role-session-name: GitHubActionsECSDeploy
 
-      # Step 3: Login to Amazon ECR
+      # Step 4: Login to Amazon ECR
       - name: Login to Amazon ECR
         id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      # Step 4: Build and Push Docker Image
+      # Step 5: Build and Push Docker Image
       - name: Build and Push Docker Image
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE_TAG: ${{ github.sha }}
-
         run: |
           docker build \
             -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
@@ -66,15 +67,32 @@ jobs:
 
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
 
-      # Step 5: Verify uploaded image
+      # Step 6: Verify uploaded ECR image
       - name: Verify ECR Image
         env:
           ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE_TAG: ${{ github.sha }}
-
         run: |
           aws ecr describe-images \
             --repository-name $ECR_REPOSITORY \
             --image-ids imageTag=$IMAGE_TAG \
             --query 'imageDetails[0].imageDigest' \
             --output text
+
+      # Step 7: Render ECS task definition with new image
+      - name: Render ECS Task Definition
+        id: render-task
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        with:
+          task-definition: .github/ecs/task-definition.json
+          container-name: githubactionslearning-api
+          image: ${{ steps.login-ecr.outputs.registry }}/${{ vars.ECR_REPOSITORY }}:${{ github.sha }}
+
+      # Step 8: Deploy updated task definition to ECS
+      - name: Deploy to Amazon ECS
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        with:
+          task-definition: ${{ steps.render-task.outputs.task-definition }}
+          service: GitHubActionsLearningService
+          cluster: GitHubActionsECSCluster
+          wait-for-service-stability: true
