@@ -1,0 +1,56 @@
+
+name: Environment Deployment Demo
+
+on:
+  workflow_dispatch:
+
+jobs:
+
+  development:
+    name: Deploy to Development
+    runs-on: ubuntu-latest
+    environment: Development
+
+    steps:
+      - name: Display Environment
+        env:
+          APP_ENV: ${{ vars.APP_ENV }}
+          API_NAME: ${{ vars.API_NAME }}
+        run: |
+          echo "Application: $API_NAME"
+          echo "Environment: $APP_ENV"
+          echo "Development deployment successful"
+
+
+  staging:
+    name: Deploy to Staging
+    needs: development
+    runs-on: ubuntu-latest
+    environment: Staging
+
+    steps:
+      - name: Display Environment
+        env:
+          APP_ENV: ${{ vars.APP_ENV }}
+          API_NAME: ${{ vars.API_NAME }}
+        run: |
+          echo "Application: $API_NAME"
+          echo "Environment: $APP_ENV"
+          echo "Staging deployment successful"
+
+
+  production:
+    name: Deploy to Production
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: Production
+
+    steps:
+      - name: Display Environment
+        env:
+          APP_ENV: ${{ vars.APP_ENV }}
+          API_NAME: ${{ vars.API_NAME }}
+        run: |
+          echo "Application: $API_NAME"
+          echo "Environment: $APP_ENV"
+          echo "Production deployment successful"
