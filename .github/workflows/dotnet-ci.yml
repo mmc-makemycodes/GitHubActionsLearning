@@ -11,7 +11,7 @@ on:
 jobs:
 
   build:
-    name: Build ASP.NET Core API
+    name: Build and Upload API
     runs-on: ubuntu-latest
 
     steps:
@@ -23,11 +23,20 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore API Packages
+      - name: Restore Packages
         run: dotnet restore GitHubActionsLearning.csproj
 
       - name: Build API
         run: dotnet build GitHubActionsLearning.csproj --configuration Release --no-restore
+
+      - name: Publish API
+        run: dotnet publish GitHubActionsLearning.csproj --configuration Release --no-restore -o ./publish
+
+      - name: Upload API Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: employee-api-publish
+          path: ./publish/
 
 
   test:
@@ -51,19 +60,17 @@ jobs:
         run: dotnet test tests/tests/EmployeeAPI.Tests/EmployeeAPI.Tests.csproj --configuration Release
 
 
-  publish:
-    name: Publish API
+  deploy:
+    name: Download and Verify Artifact
     needs: test
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v4
-
-      - name: Setup .NET 10
-        uses: actions/setup-dotnet@v4
+      - name: Download API Artifact
+        uses: actions/download-artifact@v4
         with:
-          dotnet-version: '10.0.x'
+          name: employee-api-publish
+          path: ./downloaded-api/
 
-      - name: Publish Application
-        run: dotnet publish GitHubActionsLearning.csproj --configuration Release -o ./publish
+      - name: Verify Downloaded Files
+        run: ls -la ./downloaded-api/
